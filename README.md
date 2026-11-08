@@ -117,6 +117,8 @@ release 目前使用 **debug 签名**（`android/app/build.gradle.kts` 的 `buil
 
 ## 📚 文档地图
 
+专题文档与维护规则见 [docs 目录](docs/README.md)；未实施的 [本地通知可靠性优化计划](docs/本地通知可靠性优化计划.md) 单独保留。
+
 > 顺序与 `docs/AGENT_ONBOARDING.md` §2「阅读顺序」（正典）一致，便于按序通读。
 
 | 文档 | 管什么 |

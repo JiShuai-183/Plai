@@ -1,3 +1,6 @@
+# 本地开发临时文件（见编码约定 §10.1）
+/.tmp/
+
 # Miscellaneous
 *.class
 *.log

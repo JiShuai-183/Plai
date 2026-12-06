@@ -17,16 +17,24 @@ import 'task_rules.dart';
 ///
 /// 路由参数：[AppRoutes.taskDetail] 携带 `int` 任务主键；参数缺失时不展示。
 /// 提供打卡 / 编辑 / 删除入口（编辑复用 [TaskFormPage]）。
-class TaskDetailPage extends ConsumerWidget {
+class TaskDetailPage extends ConsumerStatefulWidget {
   const TaskDetailPage({super.key, this.taskId});
 
   /// 显式传入的任务 id（直接构造时使用）；命名路由深链走路由参数。
   final int? taskId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TaskDetailPage> createState() => _TaskDetailPageState();
+}
+
+class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
+  final GlobalKey<SelectionAreaState> _descriptionSelectionAreaKey =
+      GlobalKey<SelectionAreaState>();
+
+  @override
+  Widget build(BuildContext context) {
     final Object? args = ModalRoute.of(context)?.settings.arguments;
-    final int? id = taskId ?? (args is int ? args : null);
+    final int? id = widget.taskId ?? (args is int ? args : null);
     if (id == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('任务详情')),
@@ -147,9 +155,20 @@ class TaskDetailPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 if (task.description.isNotEmpty)
-                  SelectableText(
-                    task.description,
-                    style: theme.textTheme.bodyMedium,
+                  SelectionArea(
+                    key: _descriptionSelectionAreaKey,
+                    child: TapRegion(
+                      groupId: SelectableRegion,
+                      onTapOutside: (_) => _descriptionSelectionAreaKey
+                          .currentState
+                          ?.selectableRegion
+                          .clearSelection(),
+                      child: Text(
+                        task.description,
+                        key: const ValueKey('task_description_text'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
                   ),
                 if (task.description.isEmpty && task.imagePaths.isEmpty)
                   Text(

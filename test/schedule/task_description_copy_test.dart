@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,10 +57,8 @@ void main() {
     await tester.pumpWidget(_app(_task(description: description)));
     await tester.pumpAndSettle();
 
-    final selectable = find.byWidgetPredicate(
-      (widget) => widget is SelectableText && widget.data == description,
-    );
-    expect(selectable, findsOneWidget);
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.text(description), findsOneWidget);
     expect(find.text('任务描述'), findsOneWidget);
     final titleRect = tester.getRect(find.text('任务描述'));
     final copyButton = find.byTooltip('复制描述');
@@ -73,12 +72,45 @@ void main() {
     expect(find.text('已复制'), findsOneWidget);
   });
 
+  testWidgets(
+    '选择任务描述后点击描述外空白会清除选区',
+    (WidgetTester tester) async {
+      const description = '这是一段可以被用户选择的任务描述内容。';
+      await tester.pumpWidget(_app(_task(description: description)));
+      await tester.pumpAndSettle();
+
+      final Finder descriptionText = find.byKey(
+        const ValueKey('task_description_text'),
+      );
+      final RenderParagraph paragraph = tester.renderObject(
+        find.descendant(of: descriptionText, matching: find.byType(RichText)),
+      );
+      final Offset selectionPoint = paragraph.localToGlobal(
+        Offset(paragraph.size.width / 2, paragraph.size.height / 2),
+      );
+      await tester.longPressAt(selectionPoint);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Copy'), findsOneWidget);
+      expect(paragraph.selections, isNotEmpty);
+
+      await tester.tapAt(const Offset(350, 550));
+      await tester.pumpAndSettle();
+
+      expect(paragraph.selections, isEmpty);
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets('空描述不显示选择与复制入口', (WidgetTester tester) async {
     await tester.pumpWidget(_app(_task(description: '')));
     await tester.pumpAndSettle();
 
     expect(find.byTooltip('复制描述'), findsNothing);
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.byType(SelectionArea), findsNothing);
+    expect(find.byKey(const ValueKey('task_description_text')), findsNothing);
     expect(find.text('暂无描述'), findsOneWidget);
   });
 }

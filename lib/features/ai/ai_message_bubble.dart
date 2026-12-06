@@ -32,7 +32,6 @@ class AiMessageBubble extends StatefulWidget {
 class _AiMessageBubbleState extends State<AiMessageBubble> {
   final GlobalKey<SelectionAreaState> _selectionAreaKey =
       GlobalKey<SelectionAreaState>();
-  bool _hasSelection = false;
 
   @override
   Widget build(BuildContext context) {
@@ -141,18 +140,13 @@ class _AiMessageBubbleState extends State<AiMessageBubble> {
                     if (content.isNotEmpty)
                       SelectionArea(
                         key: _selectionAreaKey,
-                        onSelectionChanged: (selected) {
-                          _hasSelection =
-                              selected?.plainText.isNotEmpty ?? false;
-                        },
                         child: TapRegion(
-                          onTapOutside: (_) {
-                            if (_hasSelection) {
-                              _selectionAreaKey.currentState?.selectableRegion
-                                  .clearSelection();
-                            }
-                          },
-                          child: SelectableText(
+                          groupId: SelectableRegion,
+                          onTapOutside: (_) => _selectionAreaKey
+                              .currentState
+                              ?.selectableRegion
+                              .clearSelection(),
+                          child: Text(
                             body,
                             key: const ValueKey('ai_message_body'),
                             style: theme.textTheme.bodyMedium?.copyWith(

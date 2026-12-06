@@ -9,7 +9,7 @@ import '../../data/models/chat_message.dart';
 /// - user：右侧，主色容器（带图片附件时上方横排缩略图）；
 /// - assistant：左侧，中性容器（流式中末尾带光标 ▍）；
 /// - tool：左侧弱化样式（内部过程，列表渲染时会跳过）。
-class AiMessageBubble extends StatelessWidget {
+class AiMessageBubble extends StatefulWidget {
   const AiMessageBubble({
     super.key,
     required this.role,
@@ -26,9 +26,22 @@ class AiMessageBubble extends StatelessWidget {
   final bool streaming;
 
   @override
+  State<AiMessageBubble> createState() => _AiMessageBubbleState();
+}
+
+class _AiMessageBubbleState extends State<AiMessageBubble> {
+  final GlobalKey<SelectionAreaState> _selectionAreaKey =
+      GlobalKey<SelectionAreaState>();
+  bool _hasSelection = false;
+
+  @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
+    final ChatRole role = widget.role;
+    final String content = widget.content;
+    final List<String> attachments = widget.attachments;
+    final bool streaming = widget.streaming;
 
     final Alignment alignment;
     final Color bubbleColor;
@@ -60,6 +73,13 @@ class AiMessageBubble extends StatelessWidget {
     final double pr = MediaQuery.of(context).devicePixelRatio;
     final int thumbCacheSide = (76 * pr).round();
 
+    void clearSelection() {
+      if (_hasSelection) {
+        _selectionAreaKey.currentState?.selectableRegion.clearSelection();
+        _hasSelection = false;
+      }
+    }
+
     return Align(
       alignment: alignment,
       child: Padding(
@@ -78,63 +98,75 @@ class AiMessageBubble extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Flexible(
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 320),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: bubbleColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: role == ChatRole.user
-                      ? CrossAxisAlignment.end
-                      : CrossAxisAlignment.start,
-                  children: [
-                    if (attachments.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: <Widget>[
-                            for (final String path in attachments)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.file(
-                                  File(path),
-                                  width: 76,
-                                  height: 76,
-                                  cacheWidth: thumbCacheSide,
-                                  cacheHeight: thumbCacheSide,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, Object? e, _) => Container(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: clearSelection,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bubbleColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: role == ChatRole.user
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.start,
+                    children: [
+                      if (attachments.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              for (final String path in attachments)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.file(
+                                    File(path),
                                     width: 76,
                                     height: 76,
-                                    color: scheme.surfaceContainerHighest,
-                                    child: const Icon(
-                                      Icons.broken_image_outlined,
-                                      size: 20,
-                                    ),
+                                    cacheWidth: thumbCacheSide,
+                                    cacheHeight: thumbCacheSide,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, Object? e, _) =>
+                                        Container(
+                                          width: 76,
+                                          height: 76,
+                                          color: scheme.surfaceContainerHighest,
+                                          child: const Icon(
+                                            Icons.broken_image_outlined,
+                                            size: 20,
+                                          ),
+                                        ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    if (content.isNotEmpty)
-                      SelectableText(
-                        body,
-                        key: const ValueKey('ai_message_body'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: textColor,
-                          height: 1.4,
+                      if (content.isNotEmpty)
+                        SelectionArea(
+                          key: _selectionAreaKey,
+                          onSelectionChanged: (selected) {
+                            _hasSelection =
+                                selected?.plainText.isNotEmpty ?? false;
+                          },
+                          child: SelectableText(
+                            body,
+                            key: const ValueKey('ai_message_body'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: textColor,
+                              height: 1.4,
+                            ),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -26,6 +26,33 @@ void main() {
     expect(find.byIcon(Icons.copy), findsNothing);
   });
 
+  testWidgets('点击消息气泡外部空白取消正文选择', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox.expand(
+            child: AiMessageBubble(
+              role: ChatRole.assistant,
+              content: '这是一段可以被用户选择的 AI 对话内容。',
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final textFinder = find.byKey(const ValueKey('ai_message_body'));
+    final selectionAreaFinder = find.byType(SelectionArea);
+    final selectionArea = tester.state<SelectionAreaState>(selectionAreaFinder);
+    await tester.longPress(textFinder);
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(selectionArea.selectableRegion.selectionOverlay, isNull);
+  });
+
   testWidgets('流式消息正文仍可选择，空消息和工具消息不渲染复制按钮', (WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(

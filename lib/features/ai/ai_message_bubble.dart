@@ -73,13 +73,6 @@ class _AiMessageBubbleState extends State<AiMessageBubble> {
     final double pr = MediaQuery.of(context).devicePixelRatio;
     final int thumbCacheSide = (76 * pr).round();
 
-    void clearSelection() {
-      if (_hasSelection) {
-        _selectionAreaKey.currentState?.selectableRegion.clearSelection();
-        _hasSelection = false;
-      }
-    }
-
     return Align(
       alignment: alignment,
       child: Padding(
@@ -98,63 +91,66 @@ class _AiMessageBubbleState extends State<AiMessageBubble> {
               const SizedBox(width: 8),
             ],
             Flexible(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: clearSelection,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: bubbleColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: role == ChatRole.user
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      if (attachments.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: <Widget>[
-                              for (final String path in attachments)
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.file(
-                                    File(path),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 320),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: bubbleColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: role == ChatRole.user
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
+                  children: [
+                    if (attachments.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            for (final String path in attachments)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.file(
+                                  File(path),
+                                  width: 76,
+                                  height: 76,
+                                  cacheWidth: thumbCacheSide,
+                                  cacheHeight: thumbCacheSide,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, Object? e, _) => Container(
                                     width: 76,
                                     height: 76,
-                                    cacheWidth: thumbCacheSide,
-                                    cacheHeight: thumbCacheSide,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, Object? e, _) =>
-                                        Container(
-                                          width: 76,
-                                          height: 76,
-                                          color: scheme.surfaceContainerHighest,
-                                          child: const Icon(
-                                            Icons.broken_image_outlined,
-                                            size: 20,
-                                          ),
-                                        ),
+                                    color: scheme.surfaceContainerHighest,
+                                    child: const Icon(
+                                      Icons.broken_image_outlined,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                          ],
                         ),
-                      if (content.isNotEmpty)
-                        SelectionArea(
-                          key: _selectionAreaKey,
-                          onSelectionChanged: (selected) {
-                            _hasSelection =
-                                selected?.plainText.isNotEmpty ?? false;
+                      ),
+                    if (content.isNotEmpty)
+                      SelectionArea(
+                        key: _selectionAreaKey,
+                        onSelectionChanged: (selected) {
+                          _hasSelection =
+                              selected?.plainText.isNotEmpty ?? false;
+                        },
+                        child: TapRegion(
+                          onTapOutside: (_) {
+                            if (_hasSelection) {
+                              _selectionAreaKey.currentState?.selectableRegion
+                                  .clearSelection();
+                            }
                           },
                           child: SelectableText(
                             body,
@@ -165,8 +161,8 @@ class _AiMessageBubbleState extends State<AiMessageBubble> {
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),

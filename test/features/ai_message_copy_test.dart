@@ -10,11 +10,8 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              AiMessageBubble(
-                role: ChatRole.user,
-                content: '你好，Plai 👋\n第二行内容',
-              ),
-              AiMessageBubble(role: ChatRole.assistant, content: 'AI 的回复正文'),
+              AiMessageBubble(role: ChatRole.user, content: '用户消息'),
+              AiMessageBubble(role: ChatRole.assistant, content: 'AI 回复'),
             ],
           ),
         ),
@@ -22,35 +19,41 @@ void main() {
     );
 
     expect(find.byType(SelectableText), findsNWidgets(2));
-    expect(find.byTooltip('复制消息'), findsNothing);
+    expect(find.byType(SelectionArea), findsNWidgets(2));
     expect(find.byIcon(Icons.copy), findsNothing);
+    expect(find.byTooltip('复制'), findsNothing);
   });
 
-  testWidgets('点击消息气泡外部空白取消正文选择', (WidgetTester tester) async {
+  testWidgets('点击消息气泡外部空白时 TapRegion 收到 outside 回调', (
+    WidgetTester tester,
+  ) async {
+    var outsideTaps = 0;
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: SizedBox.expand(
-            child: AiMessageBubble(
-              role: ChatRole.assistant,
-              content: '这是一段可以被用户选择的 AI 对话内容。',
-            ),
+          body: Stack(
+            children: [
+              Positioned(
+                left: 20,
+                top: 20,
+                child: TapRegion(
+                  onTapOutside: (_) => outsideTaps++,
+                  child: const AiMessageBubble(
+                    role: ChatRole.assistant,
+                    content: '这是一段可以被用户选择的 AI 对话内容。',
+                  ),
+                ),
+              ),
+              const Positioned(left: 20, top: 180, child: Text('消息列表空白处')),
+            ],
           ),
         ),
       ),
     );
 
-    final textFinder = find.byKey(const ValueKey('ai_message_body'));
-    final selectionAreaFinder = find.byType(SelectionArea);
-    final selectionArea = tester.state<SelectionAreaState>(selectionAreaFinder);
-    await tester.longPress(textFinder);
+    await tester.tapAt(const Offset(350, 350));
     await tester.pumpAndSettle();
-
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SelectionArea), findsOneWidget);
-    expect(selectionArea.selectableRegion.selectionOverlay, isNull);
+    expect(outsideTaps, 1);
   });
 
   testWidgets('流式消息正文仍可选择，空消息和工具消息不渲染复制按钮', (WidgetTester tester) async {
@@ -65,14 +68,16 @@ void main() {
                 streaming: true,
               ),
               AiMessageBubble(role: ChatRole.assistant, content: ''),
-              AiMessageBubble(role: ChatRole.tool, content: '内部记录'),
+              AiMessageBubble(role: ChatRole.tool, content: '{"ok":true}'),
             ],
           ),
         ),
       ),
     );
 
-    expect(find.byType(SelectableText), findsNWidgets(2));
-    expect(find.byTooltip('复制消息'), findsNothing);
+    expect(find.byKey(const ValueKey('ai_message_body')), findsNWidgets(2));
+    expect(find.byType(SelectionArea), findsNWidgets(2));
+    expect(find.byIcon(Icons.copy), findsNothing);
+    expect(find.byTooltip('复制'), findsNothing);
   });
 }

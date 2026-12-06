@@ -124,7 +124,9 @@ class TaskDetailPage extends ConsumerWidget {
                   children: [
                     Text('任务描述', style: theme.textTheme.titleMedium),
                     if (task.description.isNotEmpty)
-                      TextButton(
+                      IconButton(
+                        tooltip: '复制描述',
+                        icon: const Icon(Icons.copy_outlined),
                         onPressed: () async {
                           await Clipboard.setData(
                             ClipboardData(text: task.description),
@@ -140,7 +142,6 @@ class TaskDetailPage extends ConsumerWidget {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('全部复制'),
                       ),
                   ],
                 ),

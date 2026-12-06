@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/models/chat_message.dart';
 
@@ -126,7 +125,7 @@ class AiMessageBubble extends StatelessWidget {
                           ],
                         ),
                       ),
-                    if (content.isNotEmpty) ...[
+                    if (content.isNotEmpty)
                       SelectableText(
                         body,
                         key: const ValueKey('ai_message_body'),
@@ -135,33 +134,6 @@ class AiMessageBubble extends StatelessWidget {
                           height: 1.4,
                         ),
                       ),
-                      if (!streaming &&
-                          (role == ChatRole.user || role == ChatRole.assistant))
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: IconButton(
-                            tooltip: '复制消息',
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(Icons.copy, size: 18),
-                            onPressed: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: content),
-                              );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(content: Text('已复制')),
-                                );
-                            },
-                          ),
-                        ),
-                    ],
                   ],
                 ),
               ),

@@ -147,6 +147,7 @@ release 目前使用 **debug 签名**（`android/app/build.gradle.kts` 的 `buil
 ### 2.5.1（2026-12）
 
 - **文本选区可点击区域外清除**：AI 消息和任务描述被选中后，点击区域外即可清除选区；任务描述的一键复制入口保留。
+- 版本 `2.5.1+27` 已同步发布至更新服务器与 [GitHub Release v2.5.1](https://github.com/JiShuai-183/Plai/releases/tag/v2.5.1)；正式 APK **65,300,867 字节**，并提供 2.5.0 → 2.5.1 增量补丁。
 
 ### 2.5.0（2026-11）
 

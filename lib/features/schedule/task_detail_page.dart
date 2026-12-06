@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/course.dart';
@@ -121,7 +122,29 @@ class TaskDetailPage extends ConsumerWidget {
                 Text('任务描述', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
                 if (task.description.isNotEmpty)
-                  Text(task.description, style: theme.textTheme.bodyMedium),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SelectableText(
+                          task.description,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '复制描述',
+                        icon: const Icon(Icons.copy_outlined),
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: task.description),
+                          );
+                          if (context.mounted) {
+                            showPlaiToast(context, '已复制');
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 if (task.description.isEmpty && task.imagePaths.isEmpty)
                   Text(
                     '暂无描述',

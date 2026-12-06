@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/models/chat_message.dart';
 
@@ -52,8 +53,9 @@ class AiMessageBubble extends StatelessWidget {
         avatarLetter = 'T';
     }
 
-    final String body =
-        streaming && content.isEmpty ? '…' : content + (streaming ? ' ▍' : '');
+    final String body = streaming && content.isEmpty
+        ? '…'
+        : content + (streaming ? ' ▍' : '');
 
     // 缩略图按显示尺寸 × DPR 解码，避免整张原图解码后再缩小（内存/耗时优化）。
     final double pr = MediaQuery.of(context).devicePixelRatio;
@@ -72,18 +74,17 @@ class AiMessageBubble extends StatelessWidget {
                 radius: 14,
                 backgroundColor: scheme.primaryContainer,
                 foregroundColor: scheme.onPrimaryContainer,
-                child: Text(
-                  avatarLetter,
-                  style: theme.textTheme.labelSmall,
-                ),
+                child: Text(avatarLetter, style: theme.textTheme.labelSmall),
               ),
               const SizedBox(width: 8),
             ],
             Flexible(
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 320),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: bubbleColor,
                   borderRadius: BorderRadius.circular(12),
@@ -114,23 +115,53 @@ class AiMessageBubble extends StatelessWidget {
                                   errorBuilder: (_, Object? e, _) => Container(
                                     width: 76,
                                     height: 76,
-                                    color:
-                                        scheme.surfaceContainerHighest,
+                                    color: scheme.surfaceContainerHighest,
                                     child: const Icon(
-                                        Icons.broken_image_outlined,
-                                        size: 20),
+                                      Icons.broken_image_outlined,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
                               ),
                           ],
                         ),
                       ),
-                    if (content.isNotEmpty)
-                      Text(
+                    if (content.isNotEmpty) ...[
+                      SelectableText(
                         body,
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: textColor, height: 1.4),
+                        key: const ValueKey('ai_message_body'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: textColor,
+                          height: 1.4,
+                        ),
                       ),
+                      if (!streaming &&
+                          (role == ChatRole.user || role == ChatRole.assistant))
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: IconButton(
+                            tooltip: '复制消息',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 40,
+                              minHeight: 40,
+                            ),
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.copy, size: 18),
+                            onPressed: () async {
+                              await Clipboard.setData(
+                                ClipboardData(text: content),
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  const SnackBar(content: Text('已复制')),
+                                );
+                            },
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),
@@ -214,11 +245,7 @@ class AiToolTraceRow extends StatelessWidget {
               radius: 14,
               backgroundColor: scheme.primaryContainer,
               foregroundColor: scheme.onPrimaryContainer,
-              child: Icon(
-                _icon,
-                size: 16,
-                color: scheme.onPrimaryContainer,
-              ),
+              child: Icon(_icon, size: 16, color: scheme.onPrimaryContainer),
             ),
             const SizedBox(width: 8),
             if (pending) ...[
@@ -232,8 +259,9 @@ class AiToolTraceRow extends StatelessWidget {
             Flexible(
               child: Text(
                 text,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],

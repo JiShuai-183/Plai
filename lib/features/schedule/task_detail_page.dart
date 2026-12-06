@@ -119,21 +119,12 @@ class TaskDetailPage extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('任务描述', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                if (task.description.isNotEmpty)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: SelectableText(
-                          task.description,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '复制描述',
-                        icon: const Icon(Icons.copy_outlined),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('任务描述', style: theme.textTheme.titleMedium),
+                    if (task.description.isNotEmpty)
+                      TextButton(
                         onPressed: () async {
                           await Clipboard.setData(
                             ClipboardData(text: task.description),
@@ -142,8 +133,22 @@ class TaskDetailPage extends ConsumerWidget {
                             showPlaiToast(context, '已复制');
                           }
                         },
+                        style: TextButton.styleFrom(
+                          foregroundColor: theme.textTheme.titleMedium?.color,
+                          textStyle: theme.textTheme.titleMedium,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('全部复制'),
                       ),
-                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (task.description.isNotEmpty)
+                  SelectableText(
+                    task.description,
+                    style: theme.textTheme.bodyMedium,
                   ),
                 if (task.description.isEmpty && task.imagePaths.isEmpty)
                   Text(

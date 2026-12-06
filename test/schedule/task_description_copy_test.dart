@@ -60,8 +60,21 @@ void main() {
       (widget) => widget is SelectableText && widget.data == description,
     );
     expect(selectable, findsOneWidget);
-    expect(find.byTooltip('复制描述'), findsOneWidget);
-    await tester.tap(find.byTooltip('复制描述'));
+    expect(find.text('任务描述'), findsOneWidget);
+    expect(find.text('全部复制'), findsOneWidget);
+    final titleRect = tester.getRect(find.text('任务描述'));
+    final copyRect = tester.getRect(find.text('全部复制'));
+    expect(copyRect.left, greaterThan(titleRect.right));
+    expect(copyRect.center.dy, titleRect.center.dy);
+    final copyButton = tester.widget<TextButton>(
+      find.ancestor(of: find.text('全部复制'), matching: find.byType(TextButton)),
+    );
+    final titleStyle = Theme.of(tester.element(find.text('任务描述')))
+        .textTheme
+        .titleMedium;
+    expect(copyButton.style?.textStyle?.resolve({}), titleStyle);
+    expect(copyButton.style?.foregroundColor?.resolve({}), titleStyle?.color);
+    await tester.tap(find.text('全部复制'));
     await tester.pump();
     expect(copiedText, description);
     expect(find.text('已复制'), findsOneWidget);
@@ -71,7 +84,7 @@ void main() {
     await tester.pumpWidget(_app(_task(description: '')));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('复制描述'), findsNothing);
+    expect(find.text('全部复制'), findsNothing);
     expect(find.byType(SelectableText), findsNothing);
     expect(find.text('暂无描述'), findsOneWidget);
   });

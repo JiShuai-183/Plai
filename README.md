@@ -150,6 +150,7 @@ release 目前使用 **debug 签名**（`android/app/build.gradle.kts` 的 `buil
 - **下载失败处理**。基线不匹配、补丁链缺失或补丁下载与合成失败时，提示手动安装，并提供浏览器入口。GitHub Releases 和浏览器保留完整 APK。
 - **发布检查**。正式发布须通过相邻补丁生成与还原验证，补丁链随服务器最新五版的保留范围裁剪。
 - `flutter analyze` 无问题，`flutter test` 全部 **1082 项**通过。正式 APK 已通过既有证书、v2 签名、包名、versionCode 和通知资源检查。
+- 已同步更新服务器与 [GitHub Release v2.5.2](https://github.com/JiShuai-183/Plai/releases/tag/v2.5.2)。2.5.1 → 2.5.2 补丁为 **3,467,814 字节**（约 3.31 MiB），公网下载后经客户端解码器还原并通过 SHA-256 核对。本轮尚未真机安装。
 
 ### 2.5.1（2026-12）
 

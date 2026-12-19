@@ -90,6 +90,36 @@ try {
     Assert-True ($delta.manifest.path -ceq 'releases/2.5.0/Plai-android-2.4.0-to-2.5.0.patch') '补丁路径必须属于本次版本目录'
     Assert-True ($delta.manifest.fromSha256 -ceq $oldAsset.sha256 -and $delta.manifest.fromSize -eq $oldAsset.size) '基线元数据必须来自实际APK'
     Assert-True ($delta.manifest.sha256 -ceq (Get-Asset $delta.file).sha256) '补丁哈希必须来自实际文件'
+    $priorRelease = @{
+        version = '2.4.1'; notes = '上一版'; announcement = '';
+        assets = @{ android = @{
+            name = 'Plai-android-2.4.1.apk'; path = 'releases/2.4.1/Plai-android-2.4.1.apk'
+            size = 2100000; sha256 = ('a' * 64)
+            delta = @{ format = 'plai-bsdiff-gzip-v1'; fromVersion = '2.4.0'; fromSha256 = ('b' * 64); fromSize = 2000000
+                name = 'Plai-android-2.4.0-to-2.4.1.patch'; path = 'releases/2.4.1/Plai-android-2.4.0-to-2.4.1.patch'
+                size = 128; sha256 = ('c' * 64) }
+        } }
+    }
+    $nextDelta = @{
+        format = 'plai-bsdiff-gzip-v1'; fromVersion = '2.4.1'; fromSha256 = ('a' * 64); fromSize = 2100000
+        name = 'Plai-android-2.4.1-to-2.5.0.patch'; path = 'releases/2.5.0/Plai-android-2.4.1-to-2.5.0.patch'
+        size = 128; sha256 = ('d' * 64)
+    }
+    $newStep = New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 5
+    Assert-True ($newStep.Count -eq 2 -and $newStep[0].fromVersion -eq '2.4.0' -and $newStep[1].toVersion -eq '2.5.0') '发布清单应延续上一版增量链并追加本次相邻版本补丁'
+    $priorRelease.assets.android.deltaChain = $newStep[0..0]
+    $continued = New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 5
+    Assert-True ($continued.Count -eq 2) '已有deltaChain时应继续延长'
+    $trimmed = @(New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 2)
+    Assert-True ($trimmed.Count -eq 1 -and $trimmed[0].fromVersion -eq '2.4.1') '只保留两版时应裁剪到最新一跳'
+    $none = @(New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 1)
+    Assert-True ($none.Count -eq 0) '只保留一版时应移除指向已清理版本的链'
+    $priorRelease.assets.android.Remove('deltaChain')
+    $priorRelease.assets.android.Remove('delta')
+    $started = @(New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 5)
+    Assert-True ($started.Count -eq 1 -and $started[0].fromVersion -eq '2.4.1') '上一版没有补丁链时应从当前相邻补丁建立新链'
+    $nextDelta.fromSha256 = 'e' * 64
+    Assert-True (@(New-DeltaChain $priorRelease $nextDelta '2.5.0' $newAsset '本次版本' '' 5).Count -eq 0) '相邻补丁基线哈希不一致时不能建立链'
     Assert-True ($generatorCalls -eq 1) '生成器应只执行一次'
     $baseline.assets.android.sha256 = '0' * 64
     $delta = New-OptionalDelta $oldPath '2.4.0' $newPath '2.5.0' $newAsset $baseline 'FakePython'
@@ -163,6 +193,8 @@ try {
     Assert-True ($sshCommands.Count -eq 0) '增量PrepareOnly不得执行SSH'
     & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' -BaseApk $oldPath -BaseVersion '2.4.0' -PythonExe 'FakePython'
     Assert-True ($publishedManifest.assets.android.delta.fromVersion -eq '2.4.0') '正式发布应从在线基线生成delta'
+    Assert-True ($publishedManifest.assets.android.deltaChain.Count -eq 1) '首次增量发布应记录一跳补丁链'
+    Assert-True ($uploadArguments -contains $newPath) '浏览器手动安装仍需提供完整APK'
     Assert-True (($uploadArguments | Where-Object { $_ -like '*.patch' }).Count -eq 1) 'APK和manifest之外必须上传唯一补丁'
     $commitCommand = $sshCommands | Where-Object { $_ -match 'sha256sum -c' } | Select-Object -First 1
     Assert-True ($commitCommand -match [regex]::Escape($publishedManifest.assets.android.delta.sha256)) '原子切换前必须核对补丁哈希'
@@ -171,17 +203,20 @@ try {
     $pruneCommand = $sshCommands[-1]
     Assert-True ($pruneCommand -match 'sort -V' -and $pruneCommand -match 'tail -n 5' -and -not $pruneCommand.Contains("`r")) '五版本保留与CRLF归一化不可破坏'
     $script:baselineJson = $baseline | ConvertTo-Json -Depth 8
-    $script:failArtifactDownload = $true; $script:sshCommands = @()
-    ExpectThrow { & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' } '全量发布无baseline code且无法核实旧包时必须停止'
-    Assert-True ($sshCommands.Count -eq 0) '版本闸门未通过前不得SSH或上传'
-    $script:failArtifactDownload = $false
-    & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid'
-    Assert-True ($publishedManifest.versionCode -eq 26 -and $null -eq $publishedManifest.assets.android.delta) '全量发布核实旧APK后记录真实code并保持无delta'
+    $script:sshCommands = @(); $script:uploadArguments = @()
+    ExpectThrow { & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' } '缺少基线时必须拒绝在线更新发布'
+    Assert-True ($sshCommands.Count -eq 0 -and $uploadArguments.Count -eq 0) '缺少基线时不得SSH或上传'
+    foreach ($failureMode in @('fail', 'large')) {
+        $script:generatorMode = $failureMode
+        ExpectThrow { & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' -BaseApk $oldPath -BaseVersion '2.4.0' -PythonExe 'FakePython' } '无有效相邻补丁时必须停止在线更新发布'
+        Assert-True ($sshCommands.Count -eq 0 -and $uploadArguments.Count -eq 0) '补丁失败时不得SSH或上传'
+    }
+    $script:generatorMode = 'ok'
     $baseline.versionCode = 26
     $script:baselineJson = $baseline | ConvertTo-Json -Depth 8
     $script:sshCommands = @()
-    ExpectThrow { & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' } '即使未请求delta，全量发布也必须拒绝未递增code'
-    Assert-True ($sshCommands.Count -eq 0) '全量code闸门失败不得有远端副作用'
+    ExpectThrow { & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' -BaseApk $oldPath -BaseVersion '2.4.0' -PythonExe 'FakePython' } '正式发布必须拒绝未递增code'
+    Assert-True ($sshCommands.Count -eq 0) 'code闸门失败不得有远端副作用'
     Write-Output "PASS: $passed delta release checks"
 } finally {
     $resolved = [IO.Path]::GetFullPath($testDirectory)

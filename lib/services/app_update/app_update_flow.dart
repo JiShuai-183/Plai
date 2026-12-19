@@ -186,6 +186,16 @@ Future<void> _showAvailable(
   AppUpdateService service,
   AppUpdateCandidate candidate,
 ) async {
+  if (candidate.requiresManualInstall) {
+    await _showInstallFailure(
+      context,
+      service,
+      candidate,
+      '当前版本缺少可用的增量更新链，请使用浏览器或 GitHub Release 手动安装。',
+      title: '需要手动更新',
+    );
+    return;
+  }
   // 先等待用户在“发现新版本”弹窗中的选择；下载工作必须在这个 Future 内继续，
   // 这样外层启动流程不会提前 dispose 掉 [service] 的 HTTP 客户端。
   final bool? download = await showDialog<bool>(
@@ -291,8 +301,9 @@ Future<void> _showInstallFailure(
   BuildContext context,
   AppUpdateService service,
   AppUpdateCandidate candidate,
-  String detail,
-) async {
+  String detail, {
+  String title = '无法打开系统安装页',
+}) async {
   final AppUpdateAsset? asset = candidate.asset;
   final Uri? url = asset == null
       ? null
@@ -300,7 +311,7 @@ Future<void> _showInstallFailure(
   final bool? useBrowser = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialogContext) => AlertDialog(
-      title: const Text('无法打开系统安装页'),
+      title: Text(title),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -428,7 +439,6 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       AppUpdatePhase.checkingBase => '正在检查当前版本…',
       AppUpdatePhase.applying => '正在准备安装包…',
       AppUpdatePhase.verifying => '正在校验更新包…',
-      AppUpdatePhase.fullFallback => '正在改用完整更新包…',
       AppUpdatePhase.downloading =>
         progress == null
             ? '正在连接更新服务器…'
@@ -458,6 +468,16 @@ class _DownloadDialogState extends State<_DownloadDialog> {
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('关闭'),
+              ),
+              FilledButton(
+                onPressed: () => _showInstallFailure(
+                  context,
+                  widget.service,
+                  widget.candidate,
+                  _error!,
+                  title: '需要手动更新',
+                ),
+                child: const Text('手动安装'),
               ),
             ],
     );

@@ -36,8 +36,9 @@ param(
     [string]$RemoteDirectory = '/www/wwwroot/resource/data/plai-updates',
     # 服务器上保留的最新版本目录数量；超出的旧版本在发布成功后清理。
     [Parameter(ParameterSetName = 'Publish')]
+    [Parameter(ParameterSetName = 'Prepare')]
     [ValidateRange(1, 100)][int]$KeepReleases = 5,
-    # 只接受实际基线 APK，不接受外部 delta 元数据。基线不适用时保持全量发布。
+    # 正式发布须提供上一正式版实际 APK，以生成在线更新所需的相邻补丁。
     [Parameter(ParameterSetName = 'Publish')]
     [Parameter(ParameterSetName = 'Prepare')]
     [string]$BaseApk,
@@ -235,7 +236,7 @@ function Get-VerifiedBaselineCode($PreviousManifest, [string]$CandidateApk, [str
 function New-OptionalDelta([string]$OldApk, [string]$OldVersion, [string]$NewApk,
     [string]$NewVersion, [hashtable]$NewAsset, $PreviousManifest, [string]$PythonCommand) {
     if (-not $OldApk -and -not $OldVersion) {
-        Write-Host '增量：未指定基线，仅发布完整 APK。'
+        Write-Host '增量：未指定基线，本地仅准备完整 APK。'
         return $null
     }
     $patchPath = $null
@@ -295,7 +296,7 @@ function New-OptionalDelta([string]$OldApk, [string]$OldVersion, [string]$NewApk
     } catch [System.Security.SecurityException] {
         throw
     } catch {
-        Write-Warning "增量不可用，本次仅发布完整 APK：$($_.Exception.Message)"
+        Write-Warning "增量不可用：$($_.Exception.Message)"
         if ($cleanupAllowed) {
             Remove-Item -LiteralPath $patchPath -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath ($patchPath + '.json') -Force -ErrorAction SilentlyContinue
@@ -304,8 +305,66 @@ function New-OptionalDelta([string]$OldApk, [string]$OldVersion, [string]$NewApk
     }
 }
 
+function ConvertTo-DeltaChainStep($DeltaManifest, [string]$TargetVersion,
+    $TargetAsset, [string]$StepNotes, [string]$StepAnnouncement) {
+    return [ordered]@{
+        format = $DeltaManifest.format
+        fromVersion = $DeltaManifest.fromVersion
+        fromSha256 = $DeltaManifest.fromSha256
+        fromSize = $DeltaManifest.fromSize
+        toVersion = $TargetVersion
+        targetAsset = [ordered]@{
+            name = $TargetAsset.name
+            path = $TargetAsset.path
+            size = $TargetAsset.size
+            sha256 = $TargetAsset.sha256
+        }
+        notes = $StepNotes
+        announcement = $StepAnnouncement
+        name = $DeltaManifest.name
+        path = $DeltaManifest.path
+        size = $DeltaManifest.size
+        sha256 = $DeltaManifest.sha256
+    }
+}
+
+function New-DeltaChain($PreviousManifest, $DeltaManifest, [string]$TargetVersion,
+    $TargetAsset, [string]$StepNotes, [string]$StepAnnouncement, [int]$KeepVersions) {
+    if (-not $PreviousManifest -or -not $DeltaManifest) { return @() }
+    $previousAndroid = $PreviousManifest.assets.android
+    $chain = [System.Collections.Generic.List[object]]::new()
+    foreach ($step in @($previousAndroid.deltaChain)) {
+        if ($null -ne $step) { $chain.Add($step) }
+    }
+    if ($chain.Count -gt 0) {
+        $lastStep = $chain[$chain.Count - 1]
+        if ($lastStep.toVersion -ne $PreviousManifest.version -or
+            $lastStep.targetAsset.sha256 -cne $previousAndroid.sha256 -or
+            $lastStep.targetAsset.size -ne $previousAndroid.size) {
+            $chain.Clear()
+        }
+    }
+    if ($chain.Count -eq 0 -and $previousAndroid.delta) {
+        $chain.Add((ConvertTo-DeltaChainStep $previousAndroid.delta $PreviousManifest.version `
+            $previousAndroid $PreviousManifest.notes $PreviousManifest.announcement))
+    }
+    if ($DeltaManifest.fromVersion -ne $PreviousManifest.version -or
+        $DeltaManifest.fromSha256 -cne $previousAndroid.sha256 -or
+        $DeltaManifest.fromSize -ne $previousAndroid.size) {
+        return @()
+    }
+    $chain.Add((ConvertTo-DeltaChainStep $DeltaManifest $TargetVersion `
+        $TargetAsset $StepNotes $StepAnnouncement))
+    $maximumSteps = [Math]::Max(0, $KeepVersions - 1)
+    while ($chain.Count -gt $maximumSteps) { $chain.RemoveAt(0) }
+    return $chain.ToArray()
+}
+
 if ($Notes.Length -gt 12000 -or $Announcement.Length -gt 12000) { throw '更新说明或公告超过 12000 字符。' }
 if ($PSCmdlet.ParameterSetName -eq 'Publish' -and -not (Test-Path -LiteralPath $IdentityFile -PathType Leaf)) { throw 'SSH 私钥文件不存在。' }
+if ($PSCmdlet.ParameterSetName -eq 'Publish' -and (-not $BaseApk -or -not $BaseVersion)) {
+    throw '在线更新仅发布增量，必须提供上一正式版 BaseApk 和 BaseVersion。'
+}
 
 $android = Get-Asset $AndroidApk
 Assert-ArtifactName $android.name '.apk'
@@ -337,6 +396,13 @@ if ($BaseApk -or $BaseVersion) {
     }
     $delta = New-OptionalDelta $BaseApk $BaseVersion $AndroidApk $Version $android $previous $PythonExe
     if ($delta) { $assets.android['delta'] = $delta.manifest }
+}
+if ($delta -and $previous) {
+    $chain = @(New-DeltaChain $previous $delta.manifest $Version $android $Notes $Announcement $KeepReleases)
+    if ($chain.Count -gt 0) { $assets.android['deltaChain'] = $chain }
+}
+if ($PSCmdlet.ParameterSetName -eq 'Publish' -and -not $delta) {
+    throw '相邻版本补丁不可用，停止在线更新发布。请修复基线或补丁生成后重试。'
 }
 if ($PrepareOnly) {
     [IO.File]::WriteAllText([IO.Path]::GetFullPath($ManifestOutput), ($manifest | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))

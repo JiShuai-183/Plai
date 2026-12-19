@@ -356,6 +356,7 @@ aapt dump badging build/app/outputs/flutter-apk/Plai-android-<新版本号>.apk 
 .\tool\publish_plai_update.ps1 `
   -Version <新版本号> `
   -AndroidApk .\build\app\outputs\flutter-apk\Plai-android-<新版本号>.apk `
+  -BaseApk <上一正式版APK路径> -BaseVersion <上一正式版本> `
   -IdentityFile <本机私钥绝对路径> `      # 线下拷贝获得；发布前需提示开发者提供本机私钥地址
   -HostName 43.142.93.106 -SshUser ubuntu `
   -Notes '<更新说明>' `
@@ -364,32 +365,9 @@ aapt dump badging build/app/outputs/flutter-apk/Plai-android-<新版本号>.apk 
 
 脚本行为：先传到 `.staging-*` → 校验 staging 里的清单存在 → 原子替换 `latest.json` → 按保留策略清理旧版本。任何一步失败都不会留下半成品。
 
-**方式 B：手写命令（macOS / Linux，或不装 PowerShell）**
+**macOS / Linux 调用**
 
-原理与脚本完全一致，照抄即可：
-
-```bash
-VERSION=2.3.3
-KEY=~/keys/plai-ecs.pem
-HOST=ubuntu@43.142.93.106
-REMOTE=/www/wwwroot/resource/data/plai-updates
-APK=build/app/outputs/flutter-apk/Plai-android-$VERSION.apk
-
-SIZE=$(stat -c%s "$APK")                    # macOS 用: stat -f%z "$APK"
-SHA=$(sha256sum "$APK" | cut -d' ' -f1)     # macOS 用: shasum -a 256 "$APK" | cut -d' ' -f1
-
-cat > /tmp/latest.json <<EOF
-{"schemaVersion":1,"version":"$VERSION","notes":"更新说明","announcement":"公告","assets":{"android":{"name":"Plai-android-$VERSION.apk","path":"releases/$VERSION/Plai-android-$VERSION.apk","size":$SIZE,"sha256":"$SHA"}}}
-EOF
-
-STAGE=".staging-$VERSION-$$"
-ssh -i "$KEY" -o StrictHostKeyChecking=yes "$HOST" "mkdir -p '$REMOTE/$STAGE' '$REMOTE/releases/$VERSION'"
-scp -i "$KEY" -o StrictHostKeyChecking=yes "$APK" /tmp/latest.json "$HOST:$REMOTE/$STAGE/"
-ssh -i "$KEY" -o StrictHostKeyChecking=yes "$HOST" \
-  "set -e; cd '$REMOTE'; test -f '$STAGE/latest.json'; mv '$STAGE/$(basename $APK)' 'releases/$VERSION/'; mv '$STAGE/latest.json' 'latest.json'; rmdir '$STAGE'"
-```
-
-> 手写方式**不含**版本保留清理。要么单独清理，要么用脚本。
+安装 PowerShell 7 后可通过 `pwsh -File tool/publish_plai_update.ps1` 传入方式 A 的同组参数，Android SDK 与 Python 环境须先就绪。2026-12-19 起在线更新仅提供逐版本增量，正式发布须生成经过验证的相邻补丁，随后上传供手动安装的完整 APK、补丁及包含 `deltaChain` 的清单。基线缺失或补丁生成失败时，脚本在上传前停止。流程见 [增量更新发布](增量更新发布.md)。
 
 ### 6）发布后核验（必做，别凭感觉）
 

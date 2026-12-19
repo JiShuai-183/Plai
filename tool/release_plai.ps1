@@ -23,6 +23,9 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
     if (-not $PrepareOnly -and -not $IdentityFile) { throw '正式发布必须显式提供本次授权的 IdentityFile 路径。' }
+    if (-not $PrepareOnly -and (-not $BaseApk -or -not $BaseVersion)) {
+        throw '在线更新仅发布增量，必须提供上一正式版 BaseApk 和 BaseVersion。'
+    }
     # 在任何构建/服务器写入前发现缺少 gh，避免只完成 ECS 半次发布。
     if (-not $PrepareOnly -and -not (Get-Command gh -ErrorAction SilentlyContinue)) {
         throw '未安装 gh；请先安装并登录，或使用 publish_plai_update.ps1 与审核后的 REST 流程分步发布。尚未构建/上传。'

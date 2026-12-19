@@ -174,6 +174,9 @@ class AppUpdateCandidate {
   final AppUpdateOrigin? downloadOrigin;
 
   bool get requiresStore => storeUrl != null;
+
+  bool get requiresManualInstall =>
+      platform == AppUpdatePlatform.android && delta == null;
 }
 
 class AppUpdateAsset {
@@ -190,7 +193,7 @@ class AppUpdateAsset {
   final String sha256;
 }
 
-/// 可选补丁只服务一个精确基线；完整 APK 始终为权威回退产物。
+/// 补丁只服务一个精确基线，合成结果须通过目标完整 APK 校验。
 class AppUpdateDelta {
   const AppUpdateDelta({
     required this.fromVersion,
@@ -205,13 +208,29 @@ class AppUpdateDelta {
   final AppUpdateAsset asset;
 }
 
-enum AppUpdatePhase {
-  downloading,
-  checkingBase,
-  applying,
-  verifying,
-  fullFallback,
+class AppUpdateDeltaChainStep {
+  const AppUpdateDeltaChainStep({
+    required this.fromVersion,
+    required this.fromSha256,
+    required this.fromSize,
+    required this.toVersion,
+    required this.targetAsset,
+    required this.delta,
+    required this.notes,
+    required this.announcement,
+  });
+
+  final String fromVersion;
+  final String fromSha256;
+  final int fromSize;
+  final String toVersion;
+  final AppUpdateAsset targetAsset;
+  final AppUpdateDelta delta;
+  final String notes;
+  final String announcement;
 }
+
+enum AppUpdatePhase { downloading, checkingBase, applying, verifying }
 
 class AppUpdateProgress {
   const AppUpdateProgress(
@@ -424,15 +443,28 @@ class AppUpdateService {
       }
 
       final asset = _parseAsset(platformAsset);
+      final AppUpdateDeltaChainStep? chainStep = _parseNextDeltaChainStep(
+        platformAsset['deltaChain'],
+        current,
+        latest,
+        asset,
+      );
+      final AppUpdateDelta? directDelta = _parseDelta(
+        platformAsset['delta'],
+        asset,
+        current,
+        latest,
+      );
+      final String targetVersion = chainStep?.toVersion ?? latest;
       return AppUpdateCheckResult.updateAvailable(
         AppUpdateCandidate(
           currentVersion: current,
-          version: latest,
-          notes: notes,
-          announcement: announcement,
+          version: targetVersion,
+          notes: chainStep?.notes ?? notes,
+          announcement: chainStep?.announcement ?? announcement,
           platform: _platform,
-          asset: asset,
-          delta: _parseDelta(platformAsset['delta'], asset, current, latest),
+          asset: chainStep?.targetAsset ?? asset,
+          delta: chainStep?.delta ?? directDelta,
           downloadOrigin: snapshot.origin,
         ),
       );
@@ -481,57 +513,60 @@ class AppUpdateService {
           const AppUpdateProgress(0, 0, phase: AppUpdatePhase.checkingBase),
         );
         final base = await _baseApkLoader();
-        if (base != null &&
-            await _hasExpectedDigest(base, delta.fromSha256, delta.fromSize)) {
-          patch = await _downloadArtifact(
-            candidate,
-            delta.asset,
-            directory,
-            onProgress: (progress) => onProgress?.call(
-              AppUpdateProgress(
-                progress.downloadedBytes,
-                progress.totalBytes,
-                isDelta: true,
-              ),
-            ),
-          );
-          merged = File(
-            p.join(
-              directory.path,
-              '${candidate.version}-${asset.sha256}-${DateTime.now().microsecondsSinceEpoch}.merge',
-            ),
-          );
-          onProgress?.call(
-            const AppUpdateProgress(
-              0,
-              0,
-              phase: AppUpdatePhase.applying,
-              isDelta: true,
-            ),
-          );
-          await _applyDeltaInWorker(
-            base.path,
-            patch.path,
-            merged.path,
-            asset.size,
-          );
-          onProgress?.call(
-            const AppUpdateProgress(
-              0,
-              0,
-              phase: AppUpdatePhase.verifying,
-              isDelta: true,
-            ),
-          );
-          if (!await _hasExpectedDigest(merged, asset.sha256, asset.size)) {
-            throw const AppUpdateException('合成更新包校验失败');
-          }
-          final result = await merged.rename(completed.path);
-          await _removeTemporary(patch);
-          return result;
+        if (base == null ||
+            !await _hasExpectedDigest(base, delta.fromSha256, delta.fromSize)) {
+          throw const AppUpdateException('当前安装包与增量基线不匹配。');
         }
+        patch = await _downloadArtifact(
+          candidate,
+          delta.asset,
+          directory,
+          onProgress: (progress) => onProgress?.call(
+            AppUpdateProgress(
+              progress.downloadedBytes,
+              progress.totalBytes,
+              isDelta: true,
+            ),
+          ),
+        );
+        merged = File(
+          p.join(
+            directory.path,
+            '${candidate.version}-${asset.sha256}-${DateTime.now().microsecondsSinceEpoch}.merge',
+          ),
+        );
+        onProgress?.call(
+          const AppUpdateProgress(
+            0,
+            0,
+            phase: AppUpdatePhase.applying,
+            isDelta: true,
+          ),
+        );
+        await _applyDeltaInWorker(
+          base.path,
+          patch.path,
+          merged.path,
+          asset.size,
+        );
+        onProgress?.call(
+          const AppUpdateProgress(
+            0,
+            0,
+            phase: AppUpdatePhase.verifying,
+            isDelta: true,
+          ),
+        );
+        if (!await _hasExpectedDigest(merged, asset.sha256, asset.size)) {
+          throw const AppUpdateException('合成更新包校验失败');
+        }
+        final result = await merged.rename(completed.path);
+        await _removeTemporary(patch);
+        return result;
+      } on AppUpdateException catch (error) {
+        throw AppUpdateException('${error.message} 请重试或使用浏览器手动安装。');
       } catch (_) {
-        // 补丁失败只回退一次。任何未通过完整包校验的产物都不能进入安装器。
+        throw const AppUpdateException('增量更新失败，请重试或使用浏览器手动安装。');
       } finally {
         await _removeTemporary(merged);
         await _removeTemporary(patch);
@@ -544,15 +579,9 @@ class AppUpdateService {
           ),
         );
       }
-      onProgress?.call(
-        const AppUpdateProgress(0, 0, phase: AppUpdatePhase.fullFallback),
-      );
     }
-    return _downloadArtifact(
-      candidate,
-      asset,
-      directory,
-      onProgress: onProgress,
+    throw const AppUpdateException(
+      '当前版本缺少可用的增量更新链，请使用浏览器或 GitHub Release 手动安装。',
     );
   }
 
@@ -766,9 +795,86 @@ class AppUpdateService {
         asset: asset,
       );
     } catch (_) {
-      // 可选字段损坏/格式未支持时，旧的全量更新链路仍然有效。
+      // 无法使用补丁时由界面引导用户手动安装。
       return null;
     }
+  }
+
+  AppUpdateDeltaChainStep? _parseNextDeltaChainStep(
+    Object? raw,
+    String current,
+    String latest,
+    AppUpdateAsset latestAsset,
+  ) {
+    if (raw is! List || raw.isEmpty || raw.length > 99) return null;
+    try {
+      final List<AppUpdateDeltaChainStep> steps = <AppUpdateDeltaChainStep>[];
+      for (final Object? item in raw) {
+        final Map<String, Object?> value = _object(item, 'deltaChain step');
+        final String fromVersion = _requiredVersion(value['fromVersion']);
+        final String toVersion = _requiredVersion(value['toVersion']);
+        final String fromHash = value['fromSha256'] as String? ?? '';
+        final int? fromSize = value['fromSize'] as int?;
+        final AppUpdateAsset target = _parseAsset(
+          _object(value['targetAsset'], 'deltaChain targetAsset'),
+        );
+        final AppUpdateAsset patch = _parseAsset(value);
+        if (value['format'] != AppUpdateDelta.format ||
+            _compareSemver(fromVersion, toVersion) >= 0 ||
+            !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(fromHash) ||
+            fromSize == null ||
+            fromSize < 1 ||
+            fromSize > _maxArtifactBytes ||
+            target.size > apkDeltaMaxApkSize ||
+            target.name != 'Plai-android-$toVersion.apk' ||
+            target.path != 'releases/$toVersion/${target.name}' ||
+            patch.name != 'Plai-android-$fromVersion-to-$toVersion.patch' ||
+            patch.path != 'releases/$toVersion/${patch.name}' ||
+            patch.size * 5 >= target.size * 4 ||
+            target.size - patch.size < 1024 * 1024) {
+          return null;
+        }
+        if (steps.isNotEmpty) {
+          final AppUpdateDeltaChainStep previous = steps.last;
+          if (previous.toVersion != fromVersion ||
+              previous.targetAsset.sha256 != fromHash.toLowerCase() ||
+              previous.targetAsset.size != fromSize) {
+            return null;
+          }
+        }
+        steps.add(
+          AppUpdateDeltaChainStep(
+            fromVersion: fromVersion,
+            fromSha256: fromHash.toLowerCase(),
+            fromSize: fromSize,
+            toVersion: toVersion,
+            targetAsset: target,
+            delta: AppUpdateDelta(
+              fromVersion: fromVersion,
+              fromSha256: fromHash.toLowerCase(),
+              fromSize: fromSize,
+              asset: patch,
+            ),
+            notes: _optionalText(value['notes']),
+            announcement: _optionalText(value['announcement']),
+          ),
+        );
+      }
+      final AppUpdateDeltaChainStep last = steps.last;
+      if (last.toVersion != latest ||
+          last.targetAsset.name != latestAsset.name ||
+          last.targetAsset.path != latestAsset.path ||
+          last.targetAsset.size != latestAsset.size ||
+          last.targetAsset.sha256 != latestAsset.sha256) {
+        return null;
+      }
+      for (final AppUpdateDeltaChainStep step in steps) {
+        if (step.fromVersion == current) return step;
+      }
+    } catch (_) {
+      // 损坏的链不参与安装，可继续匹配单跳补丁。
+    }
+    return null;
   }
 
   Uri _trustedStoreUrl(Object? raw) {

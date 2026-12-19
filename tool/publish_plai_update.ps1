@@ -398,7 +398,7 @@ if ($BaseApk -or $BaseVersion) {
     if ($delta) { $assets.android['delta'] = $delta.manifest }
 }
 if ($delta -and $previous) {
-    $chain = @(New-DeltaChain $previous $delta.manifest $Version $android $Notes $Announcement $KeepReleases)
+    $chain = @(New-DeltaChain $previous $delta.manifest $Version $assets.android $Notes $Announcement $KeepReleases)
     if ($chain.Count -gt 0) { $assets.android['deltaChain'] = $chain }
 }
 if ($PSCmdlet.ParameterSetName -eq 'Publish' -and -not $delta) {

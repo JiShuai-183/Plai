@@ -194,6 +194,8 @@ try {
     & $entry -Version '2.5.0' -AndroidApk $newPath -IdentityFile $oldPath -Notes 'test' -HostName 'example.invalid' -BaseApk $oldPath -BaseVersion '2.4.0' -PythonExe 'FakePython'
     Assert-True ($publishedManifest.assets.android.delta.fromVersion -eq '2.4.0') '正式发布应从在线基线生成delta'
     Assert-True ($publishedManifest.assets.android.deltaChain.Count -eq 1) '首次增量发布应记录一跳补丁链'
+    $chainTarget = $publishedManifest.assets.android.deltaChain[0].targetAsset
+    Assert-True ($chainTarget.path -ceq $publishedManifest.assets.android.path) '补丁链最后一跳须提供与完整 APK 一致的下载路径'
     Assert-True ($uploadArguments -contains $newPath) '浏览器手动安装仍需提供完整APK'
     Assert-True (($uploadArguments | Where-Object { $_ -like '*.patch' }).Count -eq 1) 'APK和manifest之外必须上传唯一补丁'
     $commitCommand = $sshCommands | Where-Object { $_ -match 'sha256sum -c' } | Select-Object -First 1
